@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="false">
+  <code><![CDATA[; =====================================================================
+;  EJERCICIO 1 - SEGREGACION ESPACIAL (MODELO DE SCHELLING)
+;  Cuadricula 51x51, densidad 80 %, dos grupos 50/50, vecindario de Moore
+; =====================================================================
+
+globals [
+  pct_felices          ; % de agentes satisfechos
+  pct_similitud_real   ; promedio de similitud (vecinos del mismo grupo) de todos los agentes
+]
+
+turtles-own [
+  feliz?               ; true si la fraccion de vecinos similares >= umbral
+  similitud            ; fraccion de vecinos del mismo grupo (0..1)
+  tiene-vecinos?       ; false si no tiene ningun vecino
+]
+
+to iniciar
+  clear-all
+  set-default-shape turtles "square"
+  ask patches [ set pcolor white ]
+  ; 80 % de las celdas ocupadas (20 % vacias)
+  let n-agentes round (count patches * densidad / 100)
+  ask n-of n-agentes patches [
+    sprout 1 [ set color red ]          ; grupo A
+  ]
+  ; la mitad exacta pasa al grupo B
+  ask n-of floor (count turtles / 2) turtles [ set color blue ]
+  ask turtles [ evaluar ]
+  actualizar-indicadores
+  reset-ticks
+end
+
+to correr
+  if pct_felices = 100 [ stop ]
+  ; cada agente evalua sus 8 vecinos y, si no esta satisfecho, se muda
+  ask turtles [
+    evaluar
+    if not feliz? [ mudarse ]
+  ]
+  ask turtles [ evaluar ]
+  actualizar-indicadores
+  tick
+end
+
+; ---------------------------------------------------------------------
+to evaluar  ; procedimiento de turtle
+  let vecinos turtles-on neighbors       ; vecindario de Moore (8 celdas)
+  let total count vecinos
+  ifelse total = 0 [
+    ; sin vecinos -> se considera satisfecho
+    set tiene-vecinos? false
+    set similitud 1
+    set feliz? true
+  ] [
+    set tiene-vecinos? true
+    set similitud (count vecinos with [ color = [color] of myself ]) / total
+    set feliz? (similitud >= umbral_similitud / 100)
+  ]
+end
+
+to mudarse  ; procedimiento de turtle: salta a una celda vacia aleatoria
+  let destino one-of patches
+  while [ any? turtles-on destino ] [ set destino one-of patches ]
+  move-to destino
+end
+
+to actualizar-indicadores
+  set pct_felices 100 * (count turtles with [ feliz? ]) / count turtles
+  let con-vecinos turtles with [ tiene-vecinos? ]
+  ifelse any? con-vecinos
+    [ set pct_similitud_real 100 * mean [ similitud ] of con-vecinos ]
+    [ set pct_similitud_real 0 ]
+end]]></code>
+  <widgets>
+    <view x="245" wrappingAllowedX="true" y="10" frameRate="30.0" minPycor="-25" height="408" showTickCounter="true" patchSize="8.0" fontSize="10" wrappingAllowedY="true" width="408" tickCounterLabel="ticks" maxPycor="25" updateMode="1" maxPxcor="25" minPxcor="-25"></view>
+    <button x="10" y="10" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="95" display="iniciar">iniciar</button>
+    <button x="115" y="10" height="40" disableUntilTicks="true" forever="true" kind="Observer" width="100" display="correr">correr</button>
+    <slider x="10" step="1" y="105" max="100" width="205" display="umbral_similitud" height="50" min="0" direction="Horizontal" default="30.0" variable="umbral_similitud" units="%"></slider>
+    <slider x="10" step="1" y="160" max="99" width="205" display="densidad" height="50" min="50" direction="Horizontal" default="80.0" variable="densidad" units="%"></slider>
+    <monitor x="10" precision="1" y="219" height="60" fontSize="11" width="100" display="%_felices">pct_felices</monitor>
+    <monitor x="115" precision="1" y="219" height="60" fontSize="11" width="100" display="%_similitud_real">pct_similitud_real</monitor>
+    <monitor x="10" precision="0" y="284" height="60" fontSize="11" width="100" display="ticks">ticks</monitor>
+    <plot x="663" autoPlotX="true" yMax="100.0" autoPlotY="true" yAxis="%" y="17" xMin="0.0" height="206" legend="true" xMax="10.0" yMin="0.0" width="230" xAxis="ticks" display="Evolucion">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="% felices" color="-10899396" legend="true">
+        <setup></setup>
+        <update>plot pct_felices</update>
+      </pen>
+      <pen interval="1.0" mode="0" display="% similitud" color="-13345367" legend="true">
+        <setup></setup>
+        <update>plot pct_similitud_real</update>
+      </pen>
+    </plot>
+  </widgets>
+  <info><![CDATA[## QUE ES
+
+Modelo de segregacion de Schelling. Agentes de dos grupos (rojo = A, azul = B)
+ocupan el 80 % de una cuadricula 51x51. Si la fraccion de vecinos de su mismo
+grupo (vecindario de Moore) es menor que `umbral_similitud`, el agente se muda a
+una celda vacia aleatoria.
+
+## COMO USARLO
+
+1. Ajuste `umbral_similitud` y presione **setup** y luego **go**.
+2. La simulacion se detiene cuando `%_felices` = 100.
+
+## BEHAVIORSPACE
+
+Tools > BehaviorSpace > experimento **barrido_umbral** (umbral 10..80 de 10 en 10,
+30 repeticiones, maximo 500 ticks, parada cuando %_felices = 100).
+Exportar como *Table output* -> `schelling_resultados.csv` y procesar con
+`1_schelling_analisis.py`.]]></info>
+  <turtleShapes>
+    <shape name="default" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="5"></point>
+        <point x="40" y="250"></point>
+        <point x="150" y="205"></point>
+        <point x="260" y="250"></point>
+      </polygon>
+    </shape>
+    <shape name="square" rotatable="false" editableColorIndex="0">
+      <rectangle endX="270" startY="30" marked="true" color="-1920102913" endY="270" startX="30" filled="true"></rectangle>
+    </shape>
+  </turtleShapes>
+  <linkShapes>
+    <shape name="default" curviness="0.0">
+      <lines>
+        <line x="-0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+        <line x="0.0" visible="true">
+          <dash value="1.0"></dash>
+          <dash value="0.0"></dash>
+        </line>
+        <line x="0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+      </lines>
+      <indicator>
+        <shape name="link direction" rotatable="true" editableColorIndex="0">
+          <line endX="90" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+          <line endX="210" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+        </shape>
+      </indicator>
+    </shape>
+  </linkShapes>
+  <previewCommands>setup repeat 75 [ go ]</previewCommands>
+  <experiments>
+    <experiment name="barrido_umbral" repetitions="30" sequentialRunOrder="true" runMetricsEveryStep="false" timeLimit="500">
+      <setup>setup</setup>
+      <go>go</go>
+      <exitCondition>pct_felices = 100</exitCondition>
+      <metrics>
+        <metric>ticks</metric>
+        <metric>pct_felices</metric>
+        <metric>pct_similitud_real</metric>
+      </metrics>
+      <constants>
+        <steppedValueSet variable="umbral_similitud" first="10" step="10" last="80"></steppedValueSet>
+        <enumeratedValueSet variable="densidad">
+          <value value="80"></value>
+        </enumeratedValueSet>
+      </constants>
+    </experiment>
+  </experiments>
+</model>

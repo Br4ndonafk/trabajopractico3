@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="false">
+  <code><![CDATA[; =====================================================================
+;  EJERCICIO 3 - PROPAGACION DE INCENDIO FORESTAL (PERCOLACION)
+;  Solo patches. Verde = arbol sano, Rojo = en llamas, Negro = ceniza
+;  Marron = cortafuegos (nunca se enciende)
+; =====================================================================
+
+globals [ arboles-iniciales ]
+
+to iniciar
+  clear-all
+  ask patches [ set pcolor green ]
+  ; Cortafuegos opcionales: columnas verticales que nunca pueden arder
+  if cortafuegos? [
+    ask patches with [ pxcor > min-pxcor + 1 and
+                       (pxcor - min-pxcor) mod separacion_cortafuegos = 0 ] [
+      if random-float 100 >= pct_huecos [ set pcolor brown ]
+    ]
+  ]
+  ; Foco inicial
+  ifelse foco_inicial = "columna izquierda"
+    [ ask patches with [ pxcor = min-pxcor ] [ set pcolor red ] ]
+    [ ask patch 0 0 [ set pcolor red ] ]
+  set arboles-iniciales count patches with [ pcolor != brown ]
+  reset-ticks
+end
+
+to correr
+  let en-llamas patches with [ pcolor = red ]
+  if not any? en-llamas [ stop ]
+  ask en-llamas [
+    ; intenta incendiar a sus 4 vecinos ortogonales sanos (N, S, E, O)
+    ask neighbors4 with [ pcolor = green ] [
+      if random-float 100 < probabilidad_propagacion [ set pcolor red ]
+    ]
+    ; despues de intentar propagar, se convierte en ceniza
+    set pcolor black
+  ]
+  tick
+end
+
+to-report quemados
+  report count patches with [ pcolor = black ]
+end
+
+to-report pct_quemado
+  report 100 * (count patches with [ pcolor = black or pcolor = red ]) / arboles-iniciales
+end
+
+; true si el fuego llego al borde opuesto (derecho) del bosque
+to-report atraveso?
+  report any? patches with [ pxcor = max-pxcor and (pcolor = black or pcolor = red) ]
+end]]></code>
+  <widgets>
+    <view x="245" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="-60" height="484" showTickCounter="true" patchSize="4.0" fontSize="10" wrappingAllowedY="false" width="484" tickCounterLabel="ticks" maxPycor="60" updateMode="1" maxPxcor="60" minPxcor="-60"></view>
+    <button x="10" y="10" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="95" display="iniciar">iniciar</button>
+    <button x="115" y="10" height="40" disableUntilTicks="true" forever="true" kind="Observer" width="100" display="correr">correr</button>
+    <slider x="10" step="1" y="60" max="100" width="205" display="probabilidad_propagacion" height="50" min="0" direction="Horizontal" default="55.0" variable="probabilidad_propagacion" units="%"></slider>
+    <chooser x="10" y="115" height="60" variable="foco_inicial" current="0" width="205" display="foco_inicial">
+      <choice type="string" value="columna izquierda"></choice>
+      <choice type="string" value="patch central"></choice>
+    </chooser>
+    <switch x="10" y="182" height="40" on="false" variable="cortafuegos?" width="205" display="cortafuegos?"></switch>
+    <slider x="10" step="1" y="227" max="60" width="205" display="separacion_cortafuegos" height="50" min="5" direction="Horizontal" default="20.0" variable="separacion_cortafuegos"></slider>
+    <slider x="10" step="1" y="282" max="50" width="205" display="pct_huecos" height="50" min="0" direction="Horizontal" default="0.0" variable="pct_huecos" units="%"></slider>
+    <monitor x="10" precision="0" y="340" height="60" fontSize="11" width="100" display="quemados">quemados</monitor>
+    <monitor x="115" precision="1" y="340" height="60" fontSize="11" width="100" display="% quemado">pct_quemado</monitor>
+    <monitor x="10" precision="0" y="405" height="60" fontSize="11" width="100" display="atraveso?">atraveso?</monitor>
+    <monitor x="115" precision="0" y="405" height="60" fontSize="11" width="100" display="ticks">ticks</monitor>
+    <plot x="10" autoPlotX="true" yMax="100.0" autoPlotY="true" yAxis="patches" y="473" xMin="0.0" height="222" legend="true" xMax="10.0" yMin="0.0" width="230" xAxis="ticks" display="Patches quemados">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="quemados" color="-16777216" legend="true">
+        <setup></setup>
+        <update>plot count patches with [pcolor = black]</update>
+      </pen>
+      <pen interval="1.0" mode="0" display="en llamas" color="-2674135" legend="true">
+        <setup></setup>
+        <update>plot count patches with [pcolor = red]</update>
+      </pen>
+    </plot>
+  </widgets>
+  <info><![CDATA[## QUE ES
+
+Incendio forestal como problema de percolacion. Cada patch rojo intenta encender
+a cada uno de sus 4 vecinos ortogonales verdes con `probabilidad_propagacion` y
+luego se vuelve ceniza (negro).
+
+## PREGUNTAS
+
+**1. Umbral critico.** Como cada arista (patch rojo -> vecino) se "abre" con
+probabilidad p una sola vez, el modelo es *percolacion de enlaces* en la red
+cuadrada, cuyo umbral teorico es p_c = 0.5. Por debajo de ~50 % el fuego se
+extingue cerca del foco; entre 50 y 55 % la quema crece bruscamente; desde
+~58-60 % el fuego atraviesa y consume casi todo el bosque. Use el experimento
+**busqueda_umbral** de BehaviorSpace (p de 30 a 80) para verificarlo con sus datos.
+
+**2. Cortafuegos.** Active `cortafuegos?`. Las columnas marrones nunca pueden
+arder: si son continuas (`pct_huecos` = 0) el fuego queda confinado en el
+primer sector aunque p sea 100 %. Con huecos el fuego solo pasa por ellos, lo que
+equivale a reducir la conectividad de la red: el umbral critico sube y el area
+quemada baja. El modelo pasaria a tener un estado adicional (no inflamable) y
+el resultado dependeria de la separacion y continuidad de los cortafuegos.]]></info>
+  <turtleShapes>
+    <shape name="default" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="5"></point>
+        <point x="40" y="250"></point>
+        <point x="150" y="205"></point>
+        <point x="260" y="250"></point>
+      </polygon>
+    </shape>
+  </turtleShapes>
+  <linkShapes>
+    <shape name="default" curviness="0.0">
+      <lines>
+        <line x="-0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+        <line x="0.0" visible="true">
+          <dash value="1.0"></dash>
+          <dash value="0.0"></dash>
+        </line>
+        <line x="0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+      </lines>
+      <indicator>
+        <shape name="link direction" rotatable="true" editableColorIndex="0">
+          <line endX="90" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+          <line endX="210" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+        </shape>
+      </indicator>
+    </shape>
+  </linkShapes>
+  <previewCommands>setup repeat 75 [ go ]</previewCommands>
+  <experiments>
+    <experiment name="busqueda_umbral" repetitions="20" sequentialRunOrder="true" runMetricsEveryStep="false">
+      <setup>setup</setup>
+      <go>go</go>
+      <metrics>
+        <metric>pct_quemado</metric>
+        <metric>atraveso?</metric>
+        <metric>ticks</metric>
+      </metrics>
+      <constants>
+        <steppedValueSet variable="probabilidad_propagacion" first="30" step="2" last="80"></steppedValueSet>
+        <enumeratedValueSet variable="foco_inicial">
+          <value value="&quot;columna izquierda&quot;"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="cortafuegos?">
+          <value value="false"></value>
+        </enumeratedValueSet>
+      </constants>
+    </experiment>
+  </experiments>
+</model>

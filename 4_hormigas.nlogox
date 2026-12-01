@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="false">
+  <code><![CDATA[; =====================================================================
+;  EJERCICIO 4 - FORRAJEO DE HORMIGAS (ESTIGMERGIA)
+;  Mundo 51x51 sin wrapping. Nido en (0,0) radio 2.
+;  Fuente A (cercana) en (12,12) y Fuente B (lejana) en (-20,-20), radio 2.
+; =====================================================================
+
+globals [
+  comida_recolectada
+  viajes_A            ; unidades de comida traidas desde la fuente A
+  viajes_B            ; unidades de comida traidas desde la fuente B
+  stock_A stock_B     ; solo se usan si comida_limitada? = true (500 c/u)
+]
+
+patches-own [
+  feromona            ; 0 .. 100
+  nido?
+  fuente              ; 0 = nada, 1 = fuente A, 2 = fuente B
+]
+
+turtles-own [
+  tiene_comida?
+  origen              ; fuente de la comida que transporta (1 o 2)
+]
+
+to iniciar
+  clear-all
+  set-default-shape turtles "bug"
+  ask patches [
+    set feromona 0
+    set nido? (distancexy 0 0 <= 2)
+    set fuente 0
+    if distancexy 12 12 <= 2 [ set fuente 1 ]
+    if distancexy -20 -20 <= 2 [ set fuente 2 ]
+  ]
+  set stock_A 500
+  set stock_B 500
+  create-turtles num_hormigas [
+    setxy 0 0
+    set heading random 360
+    set size 1.5
+    set color red
+    set tiene_comida? false
+    set origen 0
+  ]
+  colorear-patches
+  reset-ticks
+end
+
+to correr
+  ask turtles [
+    ifelse tiene_comida? [ regresar ] [ explorar ]
+  ]
+  ; Entorno: evaporacion
+  ask patches [ set feromona feromona * (1 - tasa_evaporacion) ]
+  colorear-patches
+  tick
+end
+
+; ---------------------------------------------------------------------
+; 1. Exploracion (tiene_comida? = false)
+to explorar
+  let f-izq feromona-en (patch-left-and-ahead 45 1)
+  let f-cen feromona-en (patch-ahead 1)
+  let f-der feromona-en (patch-right-and-ahead 45 1)
+  let f-max max (list f-izq f-cen f-der)
+  ifelse f-max > 0.1 [
+    ; gira hacia el parche con mayor concentracion
+    (ifelse
+      f-cen = f-max [ ]                                   ; sigue recto
+      f-izq = f-max and f-der = f-max [ ifelse random 2 = 0 [ lt 45 ] [ rt 45 ] ]
+      f-izq = f-max [ lt 45 ]
+      [ rt 45 ])
+  ] [
+    ; sin feromona: giro aleatorio entre -45 y 45 grados
+    rt (random 91) - 45
+  ]
+  if not can-move? 1 [ rt 180 ]      ; rebota en los bordes (mundo sin wrapping)
+  fd 1
+  ; si pisa comida, la toma
+  if hay-comida-aqui? [
+    set tiene_comida? true
+    set origen [ fuente ] of patch-here
+    set color yellow
+    if comida_limitada? [
+      ifelse origen = 1 [ set stock_A stock_A - 1 ] [ set stock_B stock_B - 1 ]
+    ]
+  ]
+end
+
+; 2. Retorno (tiene_comida? = true)
+to regresar
+  facexy 0 0
+  fd 1
+  ask patch-here [ set feromona min (list 100 (feromona + 15)) ]
+  if [ nido? ] of patch-here [
+    set comida_recolectada comida_recolectada + 1
+    ifelse origen = 1 [ set viajes_A viajes_A + 1 ] [ set viajes_B viajes_B + 1 ]
+    set tiene_comida? false
+    set origen 0
+    set color red
+    rt 180              ; da media vuelta para volver a salir del nido
+  ]
+end
+
+; ---------------------------------------------------------------------
+to-report feromona-en [ p ]
+  if p = nobody [ report -1 ]
+  report [ feromona ] of p
+end
+
+to-report hay-comida-aqui?
+  let f [ fuente ] of patch-here
+  if f = 0 [ report false ]
+  if not comida_limitada? [ report true ]
+  report ifelse-value (f = 1) [ stock_A > 0 ] [ stock_B > 0 ]
+end
+
+to-report pct_fuente_A
+  if viajes_A + viajes_B = 0 [ report 0 ]
+  report 100 * viajes_A / (viajes_A + viajes_B)
+end
+
+to-report pct_fuente_B
+  if viajes_A + viajes_B = 0 [ report 0 ]
+  report 100 * viajes_B / (viajes_A + viajes_B)
+end
+
+to colorear-patches
+  ask patches [
+    (ifelse
+      nido? [ set pcolor violet ]
+      fuente = 1 [ set pcolor ifelse-value (comida_limitada? and stock_A <= 0) [ gray ] [ cyan ] ]
+      fuente = 2 [ set pcolor ifelse-value (comida_limitada? and stock_B <= 0) [ gray ] [ orange ] ]
+      [ set pcolor scale-color green feromona 0 60 ])
+  ]
+end]]></code>
+  <widgets>
+    <view x="245" wrappingAllowedX="false" y="10" frameRate="30.0" minPycor="-25" height="459" showTickCounter="true" patchSize="9.0" fontSize="10" wrappingAllowedY="false" width="459" tickCounterLabel="ticks" maxPycor="25" updateMode="1" maxPxcor="25" minPxcor="-25"></view>
+    <button x="10" y="10" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="95" display="iniciar">iniciar</button>
+    <button x="115" y="10" height="40" disableUntilTicks="true" forever="true" kind="Observer" width="100" display="correr">correr</button>
+    <slider x="10" step="1" y="60" max="200" width="205" display="num_hormigas" height="50" min="10" direction="Horizontal" default="100.0" variable="num_hormigas"></slider>
+    <slider x="10" step="0.01" y="115" max="0.5" width="205" display="tasa_evaporacion" height="50" min="0.01" direction="Horizontal" default="0.05" variable="tasa_evaporacion"></slider>
+    <switch x="10" y="170" height="40" on="true" variable="comida_limitada?" width="205" display="comida_limitada?"></switch>
+    <monitor x="10" precision="0" y="218" height="60" fontSize="11" width="205" display="comida_recolectada">comida_recolectada</monitor>
+    <monitor x="10" precision="1" y="283" height="60" fontSize="11" width="100" display="% Fuente A">pct_fuente_A</monitor>
+    <monitor x="115" precision="1" y="283" height="60" fontSize="11" width="100" display="% Fuente B">pct_fuente_B</monitor>
+    <monitor x="10" precision="0" y="348" height="60" fontSize="11" width="100" display="viajes A">viajes_A</monitor>
+    <monitor x="115" precision="0" y="348" height="60" fontSize="11" width="100" display="viajes B">viajes_B</monitor>
+    <plot x="10" autoPlotX="true" yMax="50.0" autoPlotY="true" yAxis="unidades" y="416" xMin="0.0" height="211" legend="true" xMax="10.0" yMin="0.0" width="230" xAxis="ticks" display="Comida por fuente">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="Fuente A" color="-11221820" legend="true">
+        <setup></setup>
+        <update>plot viajes_A</update>
+      </pen>
+      <pen interval="1.0" mode="0" display="Fuente B" color="-955883" legend="true">
+        <setup></setup>
+        <update>plot viajes_B</update>
+      </pen>
+    </plot>
+    <note x="10" y="632" backgroundDark="0" fontSize="11" width="215" markdown="false" height="45" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Violeta = nido, celeste = Fuente A (cercana), naranja = Fuente B (lejana), verde = feromona</note>
+  </widgets>
+  <info><![CDATA[## QUE ES
+
+Colonia de hormigas que recolecta comida usando solo feromona (estigmergia).
+
+* **Exploracion**: mira los 3 parches de adelante (izq., centro, der.). Si alguno
+  tiene feromona > 0.1 gira hacia el de mayor concentracion; si no, gira al azar
+  entre -45 y 45 grados. Avanza 1. Si pisa comida la toma.
+* **Retorno**: apunta a (0,0), avanza 1 y suma +15 de feromona (tope 100). Al
+  llegar al nido descarga la comida y da media vuelta.
+* **Entorno**: cada tick la feromona se multiplica por (1 - tasa_evaporacion).
+
+## BEHAVIORSPACE
+
+Experimento **barrido_evaporacion**: num_hormigas = 100, tasa_evaporacion en
+0.01, 0.05, 0.10, 0.20, 0.35, 0.50; 30 repeticiones, 1000 ticks. Exportar
+*Table output* -> `hormigas_resultados.csv` y procesar con `4_hormigas_analisis.py`.
+(Para el experimento conviene desmarcar "Update view" para que sea mas rapido.)]]></info>
+  <turtleShapes>
+    <shape name="default" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="5"></point>
+        <point x="40" y="250"></point>
+        <point x="150" y="205"></point>
+        <point x="260" y="250"></point>
+      </polygon>
+    </shape>
+    <shape name="bug" rotatable="true" editableColorIndex="0">
+      <circle x="96" y="182" marked="true" color="-1920102913" diameter="108" filled="true"></circle>
+      <circle x="110" y="127" marked="true" color="-1920102913" diameter="80" filled="true"></circle>
+      <circle x="110" y="75" marked="true" color="-1920102913" diameter="80" filled="true"></circle>
+      <line endX="80" startY="100" marked="true" color="-1920102913" endY="30" startX="150"></line>
+      <line endX="220" startY="100" marked="true" color="-1920102913" endY="30" startX="150"></line>
+    </shape>
+  </turtleShapes>
+  <linkShapes>
+    <shape name="default" curviness="0.0">
+      <lines>
+        <line x="-0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+        <line x="0.0" visible="true">
+          <dash value="1.0"></dash>
+          <dash value="0.0"></dash>
+        </line>
+        <line x="0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+      </lines>
+      <indicator>
+        <shape name="link direction" rotatable="true" editableColorIndex="0">
+          <line endX="90" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+          <line endX="210" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+        </shape>
+      </indicator>
+    </shape>
+  </linkShapes>
+  <previewCommands>setup repeat 75 [ go ]</previewCommands>
+  <experiments>
+    <experiment name="barrido_evaporacion" repetitions="30" sequentialRunOrder="true" runMetricsEveryStep="false" timeLimit="1000">
+      <setup>setup</setup>
+      <go>go</go>
+      <metrics>
+        <metric>comida_recolectada</metric>
+        <metric>viajes_A</metric>
+        <metric>viajes_B</metric>
+        <metric>pct_fuente_A</metric>
+      </metrics>
+      <constants>
+        <enumeratedValueSet variable="num_hormigas">
+          <value value="100"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="tasa_evaporacion">
+          <value value="0.01"></value>
+          <value value="0.05"></value>
+          <value value="0.1"></value>
+          <value value="0.2"></value>
+          <value value="0.35"></value>
+          <value value="0.5"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="comida_limitada?">
+          <value value="false"></value>
+        </enumeratedValueSet>
+      </constants>
+    </experiment>
+  </experiments>
+</model>

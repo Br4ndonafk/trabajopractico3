@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="false">
+  <code><![CDATA[; =====================================================================
+;  EJERCICIO 7 - FLOCKING (MODELO BOIDS)
+;  Mundo 51x51 con wrapping. Separacion, alineacion y cohesion ponderadas.
+; =====================================================================
+
+to iniciar
+  clear-all
+  set-default-shape turtles "triangle"
+  create-turtles num_agentes [
+    setxy random-xcor random-ycor
+    set heading random 360
+    set color yellow - 2 + random 4
+    set size 1.5
+  ]
+  reset-ticks
+end
+
+to correr
+  ask turtles [ moverse ]
+  tick
+end
+
+to moverse  ; procedimiento de turtle
+  let vecinos other turtles in-radius radio_vision
+  ifelse not any? vecinos [
+    ; sin vecinos: mantiene rumbo con pequena perturbacion
+    rt random 10 - random 10
+  ] [
+    let vx 0
+    let vy 0
+    ; vecinos a distancia > 0 (towards no esta definido para la misma posicion)
+    let vecinos-d vecinos with [ distance myself > 0 ]
+
+    ; ---- 1. SEPARACION: promedio de (towards + 180) a los muy cercanos ----
+    ; [towards myself] de un vecino = direccion vecino -> yo = towards + 180
+    let cercanos vecinos-d with [ distance myself < radio_separacion ]
+    if any? cercanos [
+      let sx mean [ sin (towards myself) ] of cercanos
+      let sy mean [ cos (towards myself) ] of cercanos
+      if sx != 0 or sy != 0 [
+        let ang atan sx sy
+        set vx vx + peso_separacion * sin ang
+        set vy vy + peso_separacion * cos ang
+      ]
+    ]
+
+    ; ---- 2. ALINEACION: rumbo promedio (promediado con sin/cos) ----
+    let ax mean [ sin heading ] of vecinos
+    let ay mean [ cos heading ] of vecinos
+    if ax != 0 or ay != 0 [
+      let ang atan ax ay
+      set vx vx + peso_alineacion * sin ang
+      set vy vy + peso_alineacion * cos ang
+    ]
+
+    ; ---- 3. COHESION: direccion al centro de masa de los vecinos ----
+    ; Equivale a towardsxy (mean xcor) (mean ycor), pero calculado con los
+    ; desplazamientos relativos para que funcione al cruzar el borde (wrapping).
+    if any? vecinos-d [
+      let cx 0 - mean [ distance myself * sin (towards myself) ] of vecinos-d
+      let cy 0 - mean [ distance myself * cos (towards myself) ] of vecinos-d
+      if cx != 0 or cy != 0 [
+        let ang atan cx cy
+        set vx vx + peso_cohesion * sin ang
+        set vy vy + peso_cohesion * cos ang
+      ]
+    ]
+
+    ; ---- Actualizacion: girar hacia el angulo resultante (max giro_maximo) ----
+    if vx != 0 or vy != 0 [ girar-hacia (atan vx vy) ]
+  ]
+  fd velocidad
+end
+
+to girar-hacia [ objetivo ]
+  let giro subtract-headings objetivo heading
+  ifelse abs giro > giro_maximo
+    [ rt ifelse-value (giro > 0) [ giro_maximo ] [ 0 - giro_maximo ] ]
+    [ rt giro ]
+end
+
+; ---- Indicadores ----
+; magnitud del vector promedio (dx, dy): 0 = desorden, 1 = todos alineados
+to-report polarizacion
+  report sqrt ((mean [ dx ] of turtles) ^ 2 + (mean [ dy ] of turtles) ^ 2)
+end
+
+to-report vecinos_promedio
+  report mean [ count other turtles in-radius radio_vision ] of turtles
+end]]></code>
+  <widgets>
+    <view x="245" wrappingAllowedX="true" y="10" frameRate="30.0" minPycor="-25" height="459" showTickCounter="true" patchSize="9.0" fontSize="10" wrappingAllowedY="true" width="459" tickCounterLabel="ticks" maxPycor="25" updateMode="1" maxPxcor="25" minPxcor="-25"></view>
+    <button x="10" y="10" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="95" display="iniciar">iniciar</button>
+    <button x="115" y="10" height="40" disableUntilTicks="true" forever="true" kind="Observer" width="100" display="correr">correr</button>
+    <slider x="10" step="0.1" y="60" max="3" width="205" display="peso_separacion" height="50" min="0" direction="Horizontal" default="1.5" variable="peso_separacion"></slider>
+    <slider x="10" step="0.1" y="115" max="3" width="205" display="peso_alineacion" height="50" min="0" direction="Horizontal" default="1.0" variable="peso_alineacion"></slider>
+    <slider x="10" step="0.1" y="170" max="3" width="205" display="peso_cohesion" height="50" min="0" direction="Horizontal" default="1.0" variable="peso_cohesion"></slider>
+    <slider x="10" step="0.5" y="225" max="10" width="205" display="radio_vision" height="50" min="1" direction="Horizontal" default="5.0" variable="radio_vision"></slider>
+    <slider x="10" step="0.5" y="280" max="5" width="205" display="radio_separacion" height="50" min="0.5" direction="Horizontal" default="2.0" variable="radio_separacion"></slider>
+    <slider x="10" step="1" y="335" max="45" width="205" display="giro_maximo" height="50" min="1" direction="Horizontal" default="20.0" variable="giro_maximo" units="grados"></slider>
+    <slider x="10" step="0.1" y="390" max="2" width="205" display="velocidad" height="50" min="0.1" direction="Horizontal" default="1.0" variable="velocidad"></slider>
+    <slider x="10" step="10" y="445" max="300" width="205" display="num_agentes" height="50" min="10" direction="Horizontal" default="100.0" variable="num_agentes"></slider>
+    <monitor x="10" precision="3" y="503" height="60" fontSize="11" width="100" display="polarizacion">polarizacion</monitor>
+    <monitor x="115" precision="2" y="503" height="60" fontSize="11" width="100" display="vecinos_promedio">vecinos_promedio</monitor>
+    <plot x="10" autoPlotX="true" yMax="1.0" autoPlotY="true" yAxis="0 - 1" y="571" xMin="0.0" height="175" legend="false" xMax="10.0" yMin="0.0" width="230" xAxis="ticks" display="Polarizacion">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="polarizacion" color="-13345367" legend="true">
+        <setup></setup>
+        <update>plot polarizacion</update>
+      </pen>
+    </plot>
+    <plot x="720" autoPlotX="true" yMax="10.0" autoPlotY="true" yAxis="vecinos" y="10" xMin="0.0" height="190" legend="false" xMax="10.0" yMin="0.0" width="230" xAxis="ticks" display="Vecinos promedio">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="vecinos" color="-2674135" legend="true">
+        <setup></setup>
+        <update>plot vecinos_promedio</update>
+      </pen>
+    </plot>
+  </widgets>
+  <info><![CDATA[## QUE ES
+
+Modelo Boids: 100 agentes con velocidad 1, radio de vision 5, radio de
+separacion 2 y giro maximo de 20 grados por tick. Cada agente combina tres
+direcciones (separacion, alineacion, cohesion) descompuestas en sin/cos y
+ponderadas por sus pesos; gira hacia la resultante (max 20 grados) y avanza.
+
+* `polarizacion` = |(mean dx, mean dy)|  (0 = caos, 1 = bandada sincronizada)
+* `vecinos_promedio` = promedio de agentes dentro del radio de vision.
+
+## BEHAVIORSPACE
+
+Experimento **barrido_alineacion**: peso_separacion = 1.5, peso_cohesion = 1.0,
+peso_alineacion en 0, 0.3, 0.6, 1.0, 1.5, 2.5; 30 repeticiones, 500 ticks.
+Exportar *Table output* -> `boids_resultados.csv` y procesar con
+`7_boids_analisis.py`.
+
+## PREGUNTA 2 (milling)
+
+Ponga peso_alineacion = 0, peso_cohesion = 3 y peso_separacion = 3: se forman
+grupos compactos que giran o se agitan sin direccion comun (remolinos). Se
+refleja en polarizacion baja (cercana a 0) pero vecinos_promedio alto.]]></info>
+  <turtleShapes>
+    <shape name="default" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="5"></point>
+        <point x="40" y="250"></point>
+        <point x="150" y="205"></point>
+        <point x="260" y="250"></point>
+      </polygon>
+    </shape>
+    <shape name="triangle" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="30"></point>
+        <point x="45" y="255"></point>
+        <point x="150" y="210"></point>
+        <point x="255" y="255"></point>
+      </polygon>
+    </shape>
+  </turtleShapes>
+  <linkShapes>
+    <shape name="default" curviness="0.0">
+      <lines>
+        <line x="-0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+        <line x="0.0" visible="true">
+          <dash value="1.0"></dash>
+          <dash value="0.0"></dash>
+        </line>
+        <line x="0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+      </lines>
+      <indicator>
+        <shape name="link direction" rotatable="true" editableColorIndex="0">
+          <line endX="90" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+          <line endX="210" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+        </shape>
+      </indicator>
+    </shape>
+  </linkShapes>
+  <previewCommands>setup repeat 75 [ go ]</previewCommands>
+  <experiments>
+    <experiment name="barrido_alineacion" repetitions="30" sequentialRunOrder="true" runMetricsEveryStep="false" timeLimit="500">
+      <setup>setup</setup>
+      <go>go</go>
+      <metrics>
+        <metric>polarizacion</metric>
+        <metric>vecinos_promedio</metric>
+      </metrics>
+      <constants>
+        <enumeratedValueSet variable="peso_alineacion">
+          <value value="0"></value>
+          <value value="0.3"></value>
+          <value value="0.6"></value>
+          <value value="1"></value>
+          <value value="1.5"></value>
+          <value value="2.5"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="peso_separacion">
+          <value value="1.5"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="peso_cohesion">
+          <value value="1"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="radio_vision">
+          <value value="5"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="radio_separacion">
+          <value value="2"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="giro_maximo">
+          <value value="20"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="velocidad">
+          <value value="1"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="num_agentes">
+          <value value="100"></value>
+        </enumeratedValueSet>
+      </constants>
+    </experiment>
+  </experiments>
+</model>
